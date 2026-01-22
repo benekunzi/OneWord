@@ -33,6 +33,14 @@ yarn-error.*
 # local env files
 .env*.local
 
+# firebase files
+google-services.json
+GoogleService-Info.plist
+/src/firebase/
+database.rules.json
+
+/docs/
+
 # typescript
 *.tsbuildinfo
 

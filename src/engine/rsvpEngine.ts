@@ -21,6 +21,11 @@ export type Session = {
   meta: {
     wpm: number;
     pauses: PauseConfig;
+    challenge?: {
+      id: string;
+      questions: any[];
+      targetWpm: number;
+    };
   };
   position: number;
 };
@@ -117,6 +122,11 @@ export function createSessionFromText(
     pageWordCounts?: number[];
     wpm?: number;
     pauses?: PauseConfig;
+    challenge?: {
+      id: string;
+      questions: any[];
+      targetWpm: number;
+    };
   }
 ) {
   const tokens = tokenizeText(text);
@@ -131,6 +141,7 @@ export function createSessionFromText(
     meta: {
       wpm: options?.wpm ?? DEFAULT_WPM,
       pauses: { ...(options?.pauses ?? DEFAULT_PAUSES) },
+      challenge: options?.challenge,
     },
     position: 0,
   };

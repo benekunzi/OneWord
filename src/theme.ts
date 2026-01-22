@@ -39,3 +39,31 @@ export const radius = {
   md: 14,
   lg: 20,
 };
+
+export const typography = {
+  h1: {
+    fontFamily: fonts.display,
+    fontSize: 32,
+    lineHeight: 40,
+  },
+  h2: {
+    fontFamily: fonts.display,
+    fontSize: 24,
+    lineHeight: 32,
+  },
+  h3: {
+    fontFamily: fonts.display,
+    fontSize: 20,
+    lineHeight: 28,
+  },
+  body: {
+    fontFamily: fonts.mono,
+    fontSize: 16,
+    lineHeight: 24,
+  },
+  caption: {
+    fontFamily: fonts.mono,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+};

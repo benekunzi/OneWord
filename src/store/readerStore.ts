@@ -24,7 +24,7 @@ type ReaderState = {
   status: ReaderStatus;
   settings: Settings;
   sessions: Session[];
-  setTextSession: (text: string, options?: { title?: string; save?: boolean; type?: 'text' | 'pdf'; outline?: any[] }) => void;
+  setTextSession: (text: string, options?: { title?: string; save?: boolean; type?: 'text' | 'pdf'; outline?: any[]; pageWordCounts?: number[]; wpm?: number; challenge?: { id: string; questions: any[]; targetWpm: number } }) => void;
   setStatus: (status: ReaderStatus) => void;
   setPosition: (position: number) => void;
   setWpm: (wpm: number) => void;
@@ -115,14 +115,16 @@ const saveSessions = async (sessions: Session[]) => {
   }
 };
 
-const setTextSession = (text: string, options?: { title?: string; save?: boolean; type?: 'text' | 'pdf'; outline?: any[]; pageWordCounts?: number[] }) => {
+const setTextSession = (text: string, options?: { title?: string; save?: boolean; type?: 'text' | 'pdf'; outline?: any[]; pageWordCounts?: number[]; wpm?: number; challenge?: { id: string; questions: any[]; targetWpm: number } }) => {
   const { session, tokens } = createSessionFromText(text, {
     title: options?.title,
-    wpm: currentState.settings.defaultWpm,
+    wpm: options?.challenge ? options.challenge.targetWpm : (options?.wpm ?? currentState.settings.defaultWpm),
     pauses: currentState.settings.pauses,
     type: options?.type,
     outline: options?.outline,
     pageWordCounts: options?.pageWordCounts,
+    challenge: options?.challenge,
+
   });
 
   const newSessions = options?.save ? [session, ...currentState.sessions] : currentState.sessions;

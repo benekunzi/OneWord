@@ -11,8 +11,9 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Backdrop } from '../../src/components/Backdrop';
 import { ReanimatedSlider } from '../../src/components/ReanimatedSlider';
+import { auth } from '../../src/firebase/firebase';
 import { useReaderStore } from '../../src/store/readerStore';
-import { colors, fonts, radius, spacing } from '../../src/theme';
+import { colors, fonts, radius, spacing, typography } from '../../src/theme';
 
 export default function SettingsScreen() {
   const settings = useReaderStore((state: any) => state.settings);
@@ -132,6 +133,13 @@ export default function SettingsScreen() {
             />
           </View>
         </View>
+
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>Account</Text>
+          <Pressable style={styles.logoutButton} onPress={() => auth.signOut()}>
+            <Text style={styles.logoutText}>Log Out</Text>
+          </Pressable>
+        </View>
       </ScrollView>
     </GestureHandlerRootView>
   );
@@ -239,5 +247,18 @@ const styles = StyleSheet.create({
   },
   switchLabel: {
     color: colors.ink,
+  },
+  logoutButton: {
+    backgroundColor: colors.surfaceAlt,
+    padding: spacing.md,
+    borderRadius: radius.md,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: colors.stroke,
+  },
+  logoutText: {
+    ...typography.body,
+    fontWeight: 'bold',
+    color: colors.accent,
   },
 });

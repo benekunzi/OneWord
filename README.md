@@ -1,50 +1,218 @@
-# Welcome to your Expo app 👋
+# OneWord
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+**OneWord** is a revolutionary speed reading mobile application that helps users read faster and retain more through **Rapid Serial Visual Presentation (RSVP)** technology. By displaying text one word at a time at a fixed focal point, OneWord eliminates eye movement latency and transforms reading into an efficient, focused experience.
 
-## Get started
+Built with React Native and Expo, OneWord combines cutting-edge reading technology with social gamification to make speed reading both effective and engaging.
 
-1. Install dependencies
+## ✨ Key Features
 
+- **📖 RSVP Reading Engine**: Display text one word at a time with intelligent pause timing based on punctuation and sentence structure
+- **⚡ Variable Speed Control**: Adjust reading speed from 100-2000+ WPM to match your skill level
+- **🎯 Speed Challenges**: Compete with friends on weekly challenges with comprehension quizzes
+- **📱 PDF Support**: Import and read PDF documents with full outline and pagination support
+- **🏆 Leaderboards**: Track your speed and accuracy against friends
+- **🎨 Beautiful UI**: Clean, distraction-free interface with smooth animations
+- **🌐 Cross-Platform**: Works on iOS, Android, and web
+
+## 🚀 Getting Started
+
+### Prerequisites
+
+- Node.js (v18 or later)
+- npm or yarn
+- Expo CLI
+- For iOS: Xcode and CocoaPods
+- For Android: Android Studio and Java JDK
+- Firebase account (for authentication and database)
+
+### Installation
+
+1. **Clone the repository**
+   ```bash
+   git clone https://github.com/benekunzi/OneWord.git
+   cd OneWord
+   ```
+
+2. **Install dependencies**
    ```bash
    npm install
    ```
 
-2. Start the app
+3. **Set up Firebase**
+   
+   Create a Firebase project and add your configuration files:
+   - Place `google-services.json` in the root directory for Android
+   - Place `GoogleService-Info.plist` in the root directory for iOS
+   
+   Update `src/firebase/firebase.ts` with your Firebase configuration.
 
+4. **Install iOS dependencies** (macOS only)
    ```bash
-   npx expo start
+   cd ios && pod install && cd ..
    ```
 
-In the output, you'll find options to open the app in a
+### Running the App
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
+Start the development server:
 ```bash
-npm run reset-project
+npm start
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+Run on specific platforms:
+```bash
+# iOS
+npm run ios
 
-## Learn more
+# Android
+npm run android
 
-To learn more about developing your project with Expo, look at the following resources:
+# Web
+npm run web
+```
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+## 📱 Usage
 
-## Join the community
+### Basic Reading
 
-Join our community of developers creating universal apps.
+1. **Import Text**: Paste text directly or import a PDF document
+2. **Adjust Speed**: Set your target WPM (Words Per Minute)
+3. **Start Reading**: Text appears one word at a time at your chosen speed
+4. **Fine-tune**: Adjust punctuation and paragraph pause multipliers for natural pacing
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+### Speed Challenges
+
+1. **Join a Challenge**: Navigate to the Challenges tab
+2. **Select Target Speed**: Choose your WPM (higher speed = higher score multiplier)
+3. **Read the Text**: Focus as words flash at your selected speed
+4. **Take the Quiz**: Answer comprehension questions to validate your score
+5. **Compare**: See how you rank against friends on the leaderboard
+
+### Example: Using the RSVP Engine
+
+```typescript
+import { tokenizeText, calculateDelay, DEFAULT_WPM, DEFAULT_PAUSES } from './src/engine/rsvpEngine';
+
+const text = "Your text here...";
+const tokens = tokenizeText(text);
+
+tokens.forEach((token, index) => {
+  const delay = calculateDelay(token, DEFAULT_WPM, DEFAULT_PAUSES);
+  // Display token.text for 'delay' milliseconds
+});
+```
+
+## 🏗️ Project Structure
+
+```
+OneWord/
+├── app/                    # Expo Router app directory
+│   ├── (tabs)/            # Tab navigation screens
+│   │   ├── index.tsx      # Home/Try screen
+│   │   ├── challenges.tsx # Challenge screen
+│   │   ├── library.tsx    # Library screen
+│   │   └── settings.tsx   # Settings screen
+│   ├── reader.tsx         # Main RSVP reader screen
+│   ├── login.tsx          # Authentication screen
+│   └── create-profile.tsx # Profile creation
+├── src/
+│   ├── engine/            # Core RSVP logic
+│   │   ├── rsvpEngine.ts  # Text processing & timing
+│   │   └── orp.ts         # Optimal Recognition Point
+│   ├── components/        # Reusable UI components
+│   ├── context/           # React Context providers
+│   ├── hooks/             # Custom React hooks
+│   ├── services/          # Firebase & API services
+│   ├── store/             # State management
+│   └── types/             # TypeScript type definitions
+├── docs/                  # Design documentation
+└── assets/                # Images and static files
+```
+
+## 🎯 How It Works
+
+### RSVP Technology
+
+OneWord uses Rapid Serial Visual Presentation to eliminate the inefficiencies of traditional reading:
+
+1. **Eliminates Saccades**: No eye movement between words (your eyes stay fixed on one spot)
+2. **Reduces Regression**: No going back to re-read words
+3. **Optimal Recognition Point**: Each word is aligned for maximum reading efficiency
+4. **Smart Pausing**: Longer pauses at punctuation and paragraph breaks maintain comprehension
+
+### Challenge System: "The Speed Wager"
+
+The challenge system creates high-stakes, shareable moments:
+
+- **Single Target Text**: Everyone reads the same curated content
+- **Speed Betting**: Choose your WPM before reading (higher speed = higher multiplier)
+- **Comprehension Gate**: Must pass a quiz to score any points
+- **Score Formula**: `Score = WPM × Accuracy`
+- **Unlimited Retries**: Optimize your strategy and improve your score
+
+## 🔧 Configuration
+
+### Customize Reading Experience
+
+Adjust pause multipliers in the Settings screen:
+
+- **Punctuation Multiplier** (default: 1.6x): Extra delay after commas, periods, etc.
+- **Paragraph Multiplier** (default: 2.3x): Longer pause between paragraphs
+- **Sentence Start Multiplier** (default: 1.2x): Slight delay at sentence beginnings
+
+### WPM Speed Guidelines
+
+- **100-200 WPM**: Beginner, learning the RSVP method
+- **250-350 WPM**: Average reading speed
+- **400-600 WPM**: Proficient speed reader
+- **700-1000+ WPM**: Advanced (comprehension check recommended)
+
+## 🤝 Contributing
+
+We welcome contributions! Here's how you can help:
+
+1. **Fork the repository**
+2. **Create a feature branch** (`git checkout -b feature/amazing-feature`)
+3. **Commit your changes** (`git commit -m 'Add amazing feature'`)
+4. **Push to the branch** (`git push origin feature/amazing-feature`)
+5. **Open a Pull Request**
+
+### Development Guidelines
+
+- Follow the existing code style
+- Write meaningful commit messages
+- Add comments for complex logic
+- Test on both iOS and Android when possible
+- Update documentation for new features
+
+## 📚 Documentation
+
+- [Core Concept](docs/core_concept.md) - Vision and mechanics behind OneWord
+- [Challenge System Design](docs/challenge_system_design.md) - Detailed challenge mechanics
+- [Design System](docs/design_system.md) - UI/UX design guidelines
+
+## 🐛 Support
+
+If you encounter issues or have questions:
+
+- **Bug Reports**: Open an issue on GitHub with detailed reproduction steps
+- **Feature Requests**: Share your ideas in the Issues section
+- **Questions**: Check existing issues or start a discussion
+
+## 👨‍💻 Maintainer
+
+**Benedict Kunzmann** ([@benekunzi](https://github.com/benekunzi))
+
+## 📄 License
+
+This project is private and proprietary. All rights reserved.
+
+## 🙏 Acknowledgments
+
+- Built with [Expo](https://expo.dev) and [React Native](https://reactnative.dev)
+- PDF processing powered by [pdf.js](https://mozilla.github.io/pdf.js/)
+- Firebase for authentication and real-time database
+- Inspired by speed reading research and RSVP technology
+
+---
+
+**Transform your reading. One word at a time.** 📖⚡

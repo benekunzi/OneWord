@@ -1,5 +1,5 @@
 import { Feather } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
@@ -23,10 +23,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Backdrop } from '../src/components/Backdrop';
 import { ORPWord } from '../src/components/ORPWord';
 import { ReanimatedSlider } from '../src/components/ReanimatedSlider';
+import { useAuth } from '../src/context/auth';
 import type { WordToken } from '../src/engine/rsvpEngine';
 import { useRsvpPlayer } from '../src/hooks/useRsvpPlayer';
+import { challengeService } from '../src/services/challengeService';
 import { useReaderStore } from '../src/store/readerStore';
 import { colors, fonts, radius, spacing } from '../src/theme';
+import QuizModal from './components/QuizModal';
 
 function formatTime(ms: number) {
   const totalSeconds = Math.max(0, Math.round(ms / 1000));
@@ -115,6 +118,8 @@ const ScrubParagraph = React.memo<{
 
 export default function ReaderScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams();
+  const { user } = useAuth();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const isWeb = Platform.OS === 'web';
@@ -146,6 +151,50 @@ export default function ReaderScreen() {
     setWpm,
     tokens,
   } = useRsvpPlayer();
+
+  const challengeData = session?.meta.challenge;
+  const isChallengeMode = !!challengeData;
+  const [quizVisible, setQuizVisible] = useState(false);
+
+  // Monitor for completion in challenge mode
+  useEffect(() => {
+    if (isChallengeMode && status === 'finished') {
+      setQuizVisible(true);
+    }
+  }, [status, isChallengeMode]);
+
+  const handleQuizComplete = async (accuracy: number) => {
+    setQuizVisible(false);
+
+    if (!user || !challengeData) return;
+
+    // Submit result
+    // Score is calculated in service or here? Service does it.
+    const result = {
+      wpm: challengeData.targetWpm,
+      accuracy: accuracy,
+      pass: accuracy >= 70 // Simple pass logic for now
+    };
+
+    // Optimistic UI or wait? Let's just go to results.
+    try {
+      await challengeService.submitResultWithLang(user.uid, challengeData.id, 'en', { wpm: result.wpm, accuracy: result.accuracy });
+      // Navigate to results
+      // For simple MVP, go back to challenges with params? Or a result screen?
+      // Plan says "Result Screen". Let's assume we have one or just go back with alert.
+      // Let's go back for now as Result Screen is another task.
+      router.replace({
+        pathname: '/result' as any,
+        params: {
+          wpm: result.wpm,
+          accuracy: result.accuracy,
+          passed: String(result.pass)
+        }
+      });
+    } catch (e) {
+      console.error("Failed to submit", e);
+    }
+  };
 
   const controlsVisible = status !== 'playing';
   const [isScrubbing, setIsScrubbing] = useState(false);
@@ -429,98 +478,106 @@ export default function ReaderScreen() {
           )}
         </View>
 
-        <View style={styles.speedDock}>
-          <ReanimatedSlider
-            minimumValue={200}
-            maximumValue={800}
-            step={10}
-            value={wpm}
-            onValueChange={(value) => setWpm(Math.round(value))}
-            minimumTrackTintColor={colors.accent}
-            maximumTrackTintColor={colors.stroke}
-            thumbTintColor={colors.accent}
-            height={36}
-            trackHeight={4}
-            thumbSize={18}
-            style={{ width: sliderWidth }}
-          />
-          <Text style={styles.sliderValue}>{wpm} WPM</Text>
-        </View>
+        {!isChallengeMode && (
+          <View style={styles.speedDock}>
+            <ReanimatedSlider
+              minimumValue={200}
+              maximumValue={800}
+              step={10}
+              value={wpm}
+              onValueChange={(value) => setWpm(Math.round(value))}
+              minimumTrackTintColor={colors.accent}
+              maximumTrackTintColor={colors.stroke}
+              thumbTintColor={colors.accent}
+              height={36}
+              trackHeight={4}
+              thumbSize={18}
+              style={{ width: sliderWidth }}
+            />
+            <Text style={styles.sliderValue}>{wpm} WPM</Text>
+          </View>
+        )}
       </Animated.View>
 
       {/* Outline Dropdown */}
-      {outlineVisible && (
-        <Animated.View
-          style={[
-            styles.outlineDropdown,
-            { top: spacing.lg + insets.top + 45 + spacing.sm }
-          ]}
-        >
-          <ScrollView style={styles.outlineScroll} contentContainerStyle={{ paddingVertical: spacing.sm }}>
-            {session?.outline?.map((item) => renderOutlineItem(item))}
-          </ScrollView>
-        </Animated.View>
-      )}
+      {
+        outlineVisible && (
+          <Animated.View
+            style={[
+              styles.outlineDropdown,
+              { top: spacing.lg + insets.top + 45 + spacing.sm }
+            ]}
+          >
+            <ScrollView style={styles.outlineScroll} contentContainerStyle={{ paddingVertical: spacing.sm }}>
+              {session?.outline?.map((item) => renderOutlineItem(item))}
+            </ScrollView>
+          </Animated.View>
+        )
+      }
 
       <View style={styles.stage}>
         <ORPWord word={currentWord} fontSize={readerFontSize} showGuide={showOrpGuide} />
       </View>
 
-      {isScrubbing ? (
-        <View
-          pointerEvents="auto"
-          style={[
-            styles.scrubOverlay,
-            { paddingTop: scrubPaddingTop, paddingBottom: scrubPaddingBottom },
-          ]}
-        >
-          <View style={styles.scrubHeader}>
-            <Text style={styles.scrubLabel}>Scrubbing</Text>
-            <ORPWord
-              word={currentWord}
-              fontSize={scrubWordSize}
-              showGuide={showOrpGuide}
+      {
+        isScrubbing ? (
+          <View
+            pointerEvents="auto"
+            style={[
+              styles.scrubOverlay,
+              { paddingTop: scrubPaddingTop, paddingBottom: scrubPaddingBottom },
+            ]}
+          >
+            <View style={styles.scrubHeader}>
+              <Text style={styles.scrubLabel}>Scrubbing</Text>
+              <ORPWord
+                word={currentWord}
+                fontSize={scrubWordSize}
+                showGuide={showOrpGuide}
+              />
+            </View>
+
+            <FlatList
+              ref={flatListRef}
+              data={paragraphs}
+              keyExtractor={(item) => item.startIndex.toString()}
+              showsVerticalScrollIndicator={false}
+              style={styles.scrubScroll}
+              contentContainerStyle={styles.scrubScrollContent}
+              initialNumToRender={8}
+              maxToRenderPerBatch={10}
+              windowSize={5}
+              renderItem={({ item }) => (
+                <ScrubParagraph
+                  paragraph={item}
+                  position={position}
+                  fontSize={scrubTextSize}
+                  lineHeight={scrubLineHeight}
+                  spacing={paragraphSpacing}
+                />
+              )}
+              onScrollToIndexFailed={(info) => {
+                // Fallback: estimate offset based on average length 
+                // (Note: works best if items are similar height)
+                flatListRef.current?.scrollToOffset({
+                  offset: info.averageItemLength * info.index,
+                  animated: true
+                });
+              }}
+              onLayout={(event) => setScrubViewportHeight(event.nativeEvent.layout.height)}
             />
           </View>
+        ) : null
+      }
 
-          <FlatList
-            ref={flatListRef}
-            data={paragraphs}
-            keyExtractor={(item) => item.startIndex.toString()}
-            showsVerticalScrollIndicator={false}
-            style={styles.scrubScroll}
-            contentContainerStyle={styles.scrubScrollContent}
-            initialNumToRender={8}
-            maxToRenderPerBatch={10}
-            windowSize={5}
-            renderItem={({ item }) => (
-              <ScrubParagraph
-                paragraph={item}
-                position={position}
-                fontSize={scrubTextSize}
-                lineHeight={scrubLineHeight}
-                spacing={paragraphSpacing}
-              />
-            )}
-            onScrollToIndexFailed={(info) => {
-              // Fallback: estimate offset based on average length 
-              // (Note: works best if items are similar height)
-              flatListRef.current?.scrollToOffset({
-                offset: info.averageItemLength * info.index,
-                animated: true
-              });
-            }}
-            onLayout={(event) => setScrubViewportHeight(event.nativeEvent.layout.height)}
+      {
+        status === 'playing' ? (
+          <Pressable
+            style={[styles.tapOverlay, { bottom: spacing.lg + 70 + insets.bottom }]}
+            onPress={toggle}
           />
-        </View>
-      ) : null}
-
-      {status === 'playing' ? (
-        <Pressable
-          style={[styles.tapOverlay, { bottom: spacing.lg + 70 + insets.bottom }]}
-          onPress={toggle}
-        />
-      ) : null}
+        ) : null
+      }
 
       <View style={[styles.progressDock, { bottom: spacing.lg + insets.bottom }]}>
         <ReanimatedSlider
@@ -598,7 +655,19 @@ export default function ReaderScreen() {
         ) : null}
       </Animated.View>
 
-    </GestureHandlerRootView>
+
+
+      {
+        isChallengeMode && challengeData && (
+          <QuizModal
+            visible={quizVisible}
+            questions={challengeData.questions}
+            onComplete={handleQuizComplete}
+          />
+        )
+      }
+
+    </GestureHandlerRootView >
   );
 }
 
