@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
-import { Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Modal, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { colors, radius, spacing, typography } from '../../src/theme';
 
 interface WagerModalProps {
@@ -122,11 +122,15 @@ const styles = StyleSheet.create({
         marginHorizontal: spacing.xs,
         borderWidth: 2,
         borderColor: 'transparent',
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.1,
-        shadowRadius: 4,
-        elevation: 2,
+        ...(Platform.OS === 'web'
+            ? { boxShadow: '0px 2px 4px rgba(0,0,0,0.1)' }
+            : {
+                shadowColor: '#000',
+                shadowOffset: { width: 0, height: 2 },
+                shadowOpacity: 0.1,
+                shadowRadius: 4,
+                elevation: 2,
+            }),
     },
     selectedCard: {
         backgroundColor: colors.surfaceAlt,

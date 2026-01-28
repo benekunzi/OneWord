@@ -1,8 +1,4 @@
-import * as pdfjsLib from 'pdfjs-dist';
 import { forwardRef, useImperativeHandle } from 'react';
-
-// Set up worker for web
-pdfjsLib.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.js`;
 
 export interface PdfExtractionResult {
     text: string;
@@ -15,10 +11,37 @@ export interface PdfExtractorRef {
     extractPdf: (uri: string) => Promise<PdfExtractionResult>;
 }
 
-export const PdfExtractor = forwardRef<PdfExtractorRef, {}>((props, ref) => {
+export const PdfExtractor = forwardRef<PdfExtractorRef, any>((props, ref) => {
     useImperativeHandle(ref, () => ({
         extractPdf: async (uri: string): Promise<PdfExtractionResult> => {
             try {
+                // Helper to load script
+                const loadScript = (src: string) => {
+                    return new Promise((resolve, reject) => {
+                        if (document.querySelector(`script[src="${src}"]`)) {
+                            resolve(true);
+                            return;
+                        }
+                        const script = document.createElement('script');
+                        script.src = src;
+                        script.crossOrigin = "anonymous";
+                        script.onload = () => resolve(true);
+                        script.onerror = reject;
+                        document.head.appendChild(script);
+                    });
+                };
+
+                // Load PDF.js from CDN (legacy build for max compatibility)
+                await loadScript('//cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
+
+                // @ts-ignore
+                const pdfjsLib = window.pdfjsLib;
+                if (!pdfjsLib) {
+                    throw new Error("PDF.js failed to load from CDN");
+                }
+
+                pdfjsLib.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js`;
+
                 const loadingTask = pdfjsLib.getDocument(uri);
                 const pdf = await loadingTask.promise;
                 const pageCount = pdf.numPages;

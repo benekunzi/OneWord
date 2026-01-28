@@ -23,10 +23,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Backdrop } from '../src/components/Backdrop';
 import { ORPWord } from '../src/components/ORPWord';
 import { ReanimatedSlider } from '../src/components/ReanimatedSlider';
-import { useAuth } from '../src/context/auth';
 import type { WordToken } from '../src/engine/rsvpEngine';
 import { useRsvpPlayer } from '../src/hooks/useRsvpPlayer';
-import { challengeService } from '../src/services/challengeService';
 import { useReaderStore } from '../src/store/readerStore';
 import { colors, fonts, radius, spacing } from '../src/theme';
 import QuizModal from './components/QuizModal';
@@ -119,7 +117,6 @@ const ScrubParagraph = React.memo<{
 export default function ReaderScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
-  const { user } = useAuth();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const isWeb = Platform.OS === 'web';
@@ -166,7 +163,7 @@ export default function ReaderScreen() {
   const handleQuizComplete = async (accuracy: number) => {
     setQuizVisible(false);
 
-    if (!user || !challengeData) return;
+    if (!challengeData) return;
 
     // Submit result
     // Score is calculated in service or here? Service does it.
@@ -178,11 +175,6 @@ export default function ReaderScreen() {
 
     // Optimistic UI or wait? Let's just go to results.
     try {
-      await challengeService.submitResultWithLang(user.uid, challengeData.id, 'en', { wpm: result.wpm, accuracy: result.accuracy });
-      // Navigate to results
-      // For simple MVP, go back to challenges with params? Or a result screen?
-      // Plan says "Result Screen". Let's assume we have one or just go back with alert.
-      // Let's go back for now as Result Screen is another task.
       router.replace({
         pathname: '/result' as any,
         params: {
@@ -226,7 +218,7 @@ export default function ReaderScreen() {
     }
     // Cap at 18 chars to prevent outliers (URLs) from shrinking text too much
     const MAX_CONSIDERED_LENGTH = 26;
-    return tokens.reduce((max, token) => Math.min(MAX_CONSIDERED_LENGTH, Math.max(max, token.text.length)), 0);
+    return tokens.reduce((max: number, token: any) => Math.min(MAX_CONSIDERED_LENGTH, Math.max(max, token.text.length)), 0);
   }, [tokens]);
 
   const scrubWordSize = useMemo(() => {
@@ -296,7 +288,7 @@ export default function ReaderScreen() {
     const result: ParagraphBlock[] = [];
     let current: ParagraphWord[] = [];
     let startIndex = 0;
-    tokens.forEach((token, index) => {
+    tokens.forEach((token: any, index: number) => {
       current.push({ token, index });
       const isEnd = token.isParagraphEnd || index === tokens.length - 1;
       if (isEnd) {
@@ -509,7 +501,7 @@ export default function ReaderScreen() {
             ]}
           >
             <ScrollView style={styles.outlineScroll} contentContainerStyle={{ paddingVertical: spacing.sm }}>
-              {session?.outline?.map((item) => renderOutlineItem(item))}
+              {session?.outline?.map((item: any) => renderOutlineItem(item))}
             </ScrollView>
           </Animated.View>
         )
@@ -685,18 +677,14 @@ const styles = StyleSheet.create({
   },
   tapOverlay: {
     ...StyleSheet.absoluteFillObject,
-  },
-  sessionTitle: {
-    fontFamily: fonts.mono,
-    color: colors.mutedInk,
-    letterSpacing: 1,
-    textTransform: 'uppercase',
+    zIndex: 10,
   },
   progressDock: {
     position: 'absolute',
     left: spacing.lg,
     right: spacing.lg,
     bottom: spacing.lg,
+    zIndex: 50,
   },
   progressSlider: {
     height: 28,
@@ -706,6 +694,7 @@ const styles = StyleSheet.create({
     left: spacing.lg,
     right: spacing.lg,
     bottom: spacing.lg + 18,
+    zIndex: 50,
   },
   progressRow: {
     flexDirection: 'row',
@@ -724,6 +713,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: spacing.md,
+    zIndex: 50,
   },
   closeButton: {
     height: 36,
@@ -758,6 +748,7 @@ const styles = StyleSheet.create({
     bottom: spacing.lg + 70,
     padding: spacing.lg,
     gap: spacing.lg,
+    zIndex: 50,
   },
   controlRow: {
     flexDirection: 'row',
@@ -834,6 +825,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(248,243,237,0.96)',
     paddingHorizontal: spacing.lg,
     gap: spacing.lg,
+    zIndex: 40,
   },
   scrubHeader: {
     alignItems: 'center',
@@ -894,11 +886,15 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.stroke,
     zIndex: 100,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 12,
-    elevation: 8,
+    ...(Platform.OS === 'web'
+      ? { boxShadow: '0px 4px 12px rgba(0,0,0,0.1)' }
+      : {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.1,
+        shadowRadius: 12,
+        elevation: 8,
+      }),
     overflow: 'hidden',
   },
   outlineScroll: {

@@ -11,7 +11,6 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Backdrop } from '../../src/components/Backdrop';
 import { ReanimatedSlider } from '../../src/components/ReanimatedSlider';
-import { auth } from '../../src/firebase/firebase';
 import { useReaderStore } from '../../src/store/readerStore';
 import { colors, fonts, radius, spacing, typography } from '../../src/theme';
 
@@ -23,7 +22,7 @@ export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
 
   return (
-    <GestureHandlerRootView style={[styles.container, { paddingTop: insets.top }]}>
+    <GestureHandlerRootView style={[styles.container, { paddingTop: insets.top + 40 }]}>
       <Backdrop />
       <ScrollView contentContainerStyle={styles.scrollContent}>
         <Text style={styles.title}>Settings</Text>
@@ -136,9 +135,6 @@ export default function SettingsScreen() {
 
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>Account</Text>
-          <Pressable style={styles.logoutButton} onPress={() => auth.signOut()}>
-            <Text style={styles.logoutText}>Log Out</Text>
-          </Pressable>
         </View>
       </ScrollView>
     </GestureHandlerRootView>

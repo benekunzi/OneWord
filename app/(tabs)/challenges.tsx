@@ -1,10 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { get, ref } from 'firebase/database';
-import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { useAuth } from '../../src/context/auth';
-import { db } from '../../src/firebase/firebase';
+import React, { useState } from 'react';
+import { ActivityIndicator, FlatList, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { colors, radius, spacing, typography } from '../../src/theme';
 
 
@@ -17,83 +14,17 @@ interface LeaderboardEntry {
     rank?: number;
 }
 
-import { challengeService } from '../../src/services/challengeService';
 import { useReaderStore } from '../../src/store/readerStore';
 import { ChallengeContent } from '../../src/types/challenge';
 import WagerModal from '../components/WagerModal';
 
 export default function ChallengesScreen() {
     const router = useRouter();
-    const { user } = useAuth();
     const [challenge, setChallenge] = useState<{ id: string, content: ChallengeContent } | null>(null);
     const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
-    const [loading, setLoading] = useState(true);
+    const [loading, setLoading] = useState(false);
     const [wagerModalVisible, setWagerModalVisible] = useState(false);
     const setTextSession = useReaderStore(state => state.setTextSession);
-
-    useEffect(() => {
-        if (!user) return;
-        fetchData();
-    }, [user]);
-
-    const fetchData = async () => {
-        setLoading(true);
-        try {
-            // 1. Get Active Challenge
-            const active = await challengeService.getActiveChallenge('en');
-            if (active) {
-                setChallenge(active);
-            } else {
-                // Fallback or empty state
-                console.log("No active challenge found");
-            }
-
-            // 2. Get Friends
-            const friendsSnapshot = await get(ref(db, `friends/${user?.uid}`));
-            const friendIds = friendsSnapshot.exists() ? Object.keys(friendsSnapshot.val()) : [];
-
-            // Include self
-            const participantIds = [user!.uid, ...friendIds];
-
-            // 3. Fetch Results for Participants
-            const entries: LeaderboardEntry[] = [];
-
-            if (challenge) {
-                for (const uid of participantIds) {
-                    const resultSnapshot = await get(ref(db, `results/${challenge.id}/${uid}`));
-                    if (resultSnapshot.exists()) {
-                        const resultData = resultSnapshot.val(); // { wpm, accuracy }
-
-                        // Fetch user info (optimize by caching or already having it?)
-                        // fetching again for simplicity
-                        const userSnapshot = await get(ref(db, `users/${uid}`));
-                        if (userSnapshot.exists()) {
-                            const userData = userSnapshot.val();
-                            entries.push({
-                                uid,
-                                displayName: userData.displayName || 'Unknown',
-                                photoURL: userData.photoURL,
-                                wpm: resultData.wpm,
-                                accuracy: resultData.accuracy
-                            });
-                        }
-                    }
-                }
-
-                // 4. Sort by WPM desc
-                entries.sort((a, b) => b.wpm - a.wpm);
-
-                // Assign ranks
-                entries.forEach((entry, index) => entry.rank = index + 1);
-
-                setLeaderboard(entries);
-            }
-
-            setLoading(false);
-        } catch (error) {
-            console.error("Error fetching challenge data:", error);
-        }
-    };
 
     const handleOpenFriends = () => {
         router.push('/friends');
@@ -123,15 +54,14 @@ export default function ChallengesScreen() {
     };
 
     const renderLeaderboardItem = ({ item }: { item: LeaderboardEntry }) => {
-        const isMe = item.uid === user?.uid;
         return (
-            <View style={[styles.rankItem, isMe && styles.myRankItem]}>
+            <View style={[styles.rankItem, styles.myRankItem]}>
                 <Text style={styles.rankNumber}>{item.rank}</Text>
                 <View style={styles.avatar}>
                     <Text style={styles.avatarText}>{item.displayName[0]}</Text>
                 </View>
                 <View style={styles.rankInfo}>
-                    <Text style={styles.rankName}>{isMe ? 'You' : item.displayName}</Text>
+                    <Text style={styles.rankName}>{item.displayName}</Text>
                     <Text style={styles.rankStats}>{item.wpm} WPM • {item.accuracy}% Acc</Text>
                 </View>
                 {item.rank === 1 && <Ionicons name="trophy" size={20} color="#FFD700" />}
@@ -218,11 +148,15 @@ const styles = StyleSheet.create({
         backgroundColor: colors.surface,
         padding: spacing.lg,
         borderRadius: radius.lg,
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.05,
-        shadowRadius: 8,
-        elevation: 2,
+        ...(Platform.OS === 'web'
+            ? { boxShadow: '0px 2px 8px rgba(0,0,0,0.05)' }
+            : {
+                shadowColor: '#000',
+                shadowOffset: { width: 0, height: 2 },
+                shadowOpacity: 0.05,
+                shadowRadius: 8,
+                elevation: 2,
+            }),
         marginBottom: spacing.xl,
     },
     cardTitle: {

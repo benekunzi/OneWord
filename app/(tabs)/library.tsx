@@ -10,7 +10,7 @@ export default function LibraryScreen() {
   const insets = useSafeAreaInsets();
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
+    <View style={[styles.container, { paddingTop: insets.top + 40 }]}>
       <Backdrop />
       <Text style={styles.title}>Library</Text>
       {sessions.length === 0 ? (
@@ -22,7 +22,7 @@ export default function LibraryScreen() {
         </View>
       ) : (
         <View style={styles.card}>
-          {sessions.map((session) => (
+          {sessions.map((session: any) => (
             <View key={session.id} style={styles.sessionRow}>
               <Text style={styles.sessionTitle}>{session.title}</Text>
               <Text style={styles.sessionMeta}>

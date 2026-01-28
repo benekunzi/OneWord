@@ -1,6 +1,4 @@
-import { get, ref, set } from 'firebase/database';
-import { db } from '../firebase/firebase';
-import { ChallengeContent, ChallengeResult } from '../types/challenge';
+import { ChallengeResult } from '../types/challenge';
 
 const CHALLENGES_REF = 'challenges';
 const RESULTS_REF = 'results';
@@ -11,50 +9,7 @@ export const challengeService = {
      * Fetches the active challenge for the given language.
      * Falls back to 'en' if specific language not found.
      */
-    getActiveChallenge: async (lang: string = 'en'): Promise<{ id: string, content: ChallengeContent } | null> => {
-        try {
-            // In a real scenario, we might query for the challenge active *today*
-            // For now, we fetch the 'active' pointer or a specific known ID.
-            // As per plan, we might just look for a hardcoded 'daily_DATE' or similar.
-
-            // Let's assume there is a root node 'activeChallengeId' for simplicity as per plan
-            const activeIdSnapshot = await get(ref(db, 'activeChallengeId'));
-
-            if (!activeIdSnapshot.exists()) {
-                console.warn("No active challenge ID set.");
-                return null;
-            }
-
-            const activeId = activeIdSnapshot.val();
-            const challengeSnapshot = await get(ref(db, `${CHALLENGES_REF}/${activeId}`));
-
-            if (!challengeSnapshot.exists()) {
-                return null;
-            }
-
-            const challengeData = challengeSnapshot.val();
-            // Get content for requested language, or fallback to first available
-            let content = challengeData[lang];
-
-            if (!content && challengeData['en']) {
-                content = challengeData['en'];
-            }
-
-            if (!content) {
-                // Take the first key
-                const keys = Object.keys(challengeData);
-                if (keys.length > 0) content = challengeData[keys[0]];
-            }
-
-            return {
-                id: activeId,
-                content: content
-            };
-
-        } catch (error) {
-            console.error("Error fetching active challenge:", error);
-            return null;
-        }
+    getActiveChallenge: async (lang: string = 'en') => {
     },
 
     /**
@@ -102,42 +57,10 @@ export const challengeService = {
             timestamp
         };
 
-        const path = `${RESULTS_REF}/${challengeId}/${lang}/${userId}`;
-
-        // We use 'set' to overwrite previous best? Or 'push' for history?
-        // "Leaderboard: Aggregated max score per user". 
-        // If we want history, we should push to a history node and update a 'best' node.
-        // For MVP, let's just keep the 'latest' or 'best'. 
-        // Let's check if new score is higher than existing? 
-
-        const existingRef = ref(db, path);
-        const existingSnap = await get(existingRef);
-
-        if (existingSnap.exists()) {
-            const existing = existingSnap.val();
-            if (existing.score >= score) {
-                // Don't overwrite with a worse score
-                return { newRecord: false, score };
-            }
-        }
-
-        await set(ref(db, path), finalResult);
-        return { newRecord: true, score };
+        const path = `${RESULTS_REF}/${challengeId}/${lang}/${userId}`
     },
 
-    getLeaderboard: async (challengeId: string, lang: string = 'en'): Promise<ChallengeResult[]> => {
+    getLeaderboard: async (challengeId: string, lang: string = 'en') => {
         const path = `${RESULTS_REF}/${challengeId}/${lang}`;
-        const snapshot = await get(ref(db, path));
-
-        if (!snapshot.exists()) return [];
-
-        const results: ChallengeResult[] = [];
-        snapshot.forEach(child => {
-            results.push(child.val());
-        });
-
-        // Sort by score descending
-        results.sort((a, b) => b.score - a.score);
-        return results;
     }
 };

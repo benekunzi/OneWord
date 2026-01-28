@@ -111,7 +111,7 @@ export default function TryScreen() {
   } : {};
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
+    <View style={[styles.container, { paddingTop: insets.top + 40 }]}>
       <Backdrop />
       {/* Hidden PDF Extractor */}
       <PdfExtractor ref={pdfExtractorRef} />

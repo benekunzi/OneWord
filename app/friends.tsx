@@ -1,10 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { equalTo, get, onValue, orderByChild, query, ref, remove, set } from 'firebase/database';
-import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { useAuth } from '../src/context/auth';
-import { db } from '../src/firebase/firebase';
+import React, { useState } from 'react';
+import { ActivityIndicator, FlatList, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { colors, radius, spacing, typography } from '../src/theme';
 
 interface UserProfile {
@@ -16,7 +13,6 @@ interface UserProfile {
 
 export default function FriendsScreen() {
     const router = useRouter();
-    const { user } = useAuth();
     const [searchQuery, setSearchQuery] = useState('');
 
     const [searchResults, setSearchResults] = useState<UserProfile[]>([]);
@@ -24,100 +20,14 @@ export default function FriendsScreen() {
     const [loading, setLoading] = useState(false);
     const [searching, setSearching] = useState(false);
 
-    useEffect(() => {
-        if (!user) return;
-
-        const friendsRef = ref(db, `friends/${user.uid}`);
-        const unsubscribe = onValue(friendsRef, async (snapshot) => {
-            const data = snapshot.val();
-            if (data) {
-                const friendIds = Object.keys(data);
-                const friendsData: UserProfile[] = [];
-
-                // Fetch details for each friend
-                for (const friendId of friendIds) {
-                    const userRef = ref(db, `users/${friendId}`);
-                    const userSnapshot = await get(userRef);
-                    if (userSnapshot.exists()) {
-                        friendsData.push({ uid: friendId, ...userSnapshot.val() });
-                    }
-                }
-                setFriends(friendsData);
-            } else {
-                setFriends([]);
-            }
-        });
-
-        return () => unsubscribe();
-    }, [user]);
-
     const handleBack = () => {
         router.back();
     };
 
-    const handleSearch = async () => {
-        if (!searchQuery.trim()) return;
-        setSearching(true);
-        setSearchResults([]);
-
-        try {
-            const usersRef = ref(db, 'users');
-            const q = query(usersRef, orderByChild('username'), equalTo(searchQuery.trim()));
-            const snapshot = await get(q);
-
-            if (snapshot.exists()) {
-                const results: UserProfile[] = [];
-                snapshot.forEach((child) => {
-                    const userData = child.val();
-                    // Don't show self
-                    if (child.key !== user?.uid) {
-                        results.push({ uid: child.key!, ...userData });
-                    }
-                });
-                setSearchResults(results);
-            } else {
-                Alert.alert('No user found', `No user found with username "${searchQuery}"`);
-            }
-        } catch (error: any) {
-            console.error("Search error:", error);
-            Alert.alert('Error', error.message);
-        } finally {
-            setSearching(false);
-        }
-    };
-
     const addFriend = async (friendUid: string) => {
-        if (!user) return;
-        try {
-            await set(ref(db, `friends/${user.uid}/${friendUid}`), true);
-            Alert.alert('Success', 'Friend added!');
-            setSearchResults([]);
-            setSearchQuery('');
-        } catch (error: any) {
-            Alert.alert('Error', 'Could not add friend: ' + error.message);
-        }
     };
 
     const removeFriend = async (friendUid: string) => {
-        if (!user) return;
-        Alert.alert(
-            "Remove Friend",
-            "Are you sure you want to remove this friend?",
-            [
-                { text: "Cancel", style: "cancel" },
-                {
-                    text: "Remove",
-                    style: "destructive",
-                    onPress: async () => {
-                        try {
-                            await remove(ref(db, `friends/${user.uid}/${friendUid}`));
-                        } catch (error: any) {
-                            Alert.alert('Error', 'Could not remove friend: ' + error.message);
-                        }
-                    }
-                }
-            ]
-        );
     };
 
     const isFriend = (uid: string) => {
@@ -181,7 +91,7 @@ export default function FriendsScreen() {
                         onChangeText={setSearchQuery}
                         placeholderTextColor={colors.mutedInk}
                         returnKeyType="search"
-                        onSubmitEditing={handleSearch}
+                        onSubmitEditing={() => { }}
                         autoCapitalize="none"
                     />
                     {searching && <ActivityIndicator size="small" color={colors.ink} />}
