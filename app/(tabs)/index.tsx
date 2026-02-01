@@ -1,5 +1,4 @@
 import { getDocumentAsync } from 'expo-document-picker';
-import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import {
   Platform,
@@ -14,11 +13,12 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Backdrop } from '../../src/components/Backdrop';
 import { PdfExtractor, PdfExtractorRef } from '../../src/components/PdfExtractor';
+import { useNavigation } from '../../src/navigation/NavigationContext';
 import { useReaderStore } from '../../src/store/readerStore';
 import { colors, fonts, radius, spacing } from '../../src/theme';
 
 export default function TryScreen() {
-  const router = useRouter();
+  const { navigate } = useNavigation();
   const setTextSession = useReaderStore((state) => state.setTextSession);
   const [text, setText] = useState('');
   const [isDragging, setIsDragging] = useState(false);
@@ -33,7 +33,7 @@ export default function TryScreen() {
       return;
     }
     setTextSession(text, { title: 'Try Mode', save: false });
-    router.push('/reader');
+    navigate('reader');
   };
 
   const processFile = async (uri: string, name: string) => {
@@ -50,11 +50,12 @@ export default function TryScreen() {
           pageWordCounts: data.pageWordCounts
         });
 
-        router.push('/reader');
+        navigate('reader');
       }
     } catch (err: any) {
       console.error('Error processing PDF:', err);
-      alert(`Error processing PDF: ${err.message}`);
+      // Ensure we see the error
+      alert(`Error processing PDF: ${err?.message || String(err)}`);
     }
   };
 
@@ -133,12 +134,12 @@ export default function TryScreen() {
             scrollEnabled
           />
           <Pressable
-            style={({ pressed }) => [
+            style={[
               styles.primaryButton,
               !canStart && styles.primaryButtonDisabled,
-              pressed && canStart && styles.primaryButtonPressed,
             ]}
             onPress={handleStart}
+            disabled={!canStart}
           >
             <Text style={styles.primaryButtonText}>Start reading</Text>
           </Pressable>

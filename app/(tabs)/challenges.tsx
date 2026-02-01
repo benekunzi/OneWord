@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { ActivityIndicator, FlatList, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useNavigation } from '../../src/navigation/NavigationContext';
 import { colors, radius, spacing, typography } from '../../src/theme';
 
 
@@ -19,7 +19,7 @@ import { ChallengeContent } from '../../src/types/challenge';
 import WagerModal from '../components/WagerModal';
 
 export default function ChallengesScreen() {
-    const router = useRouter();
+    const { navigate } = useNavigation();
     const [challenge, setChallenge] = useState<{ id: string, content: ChallengeContent } | null>(null);
     const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
     const [loading, setLoading] = useState(false);
@@ -27,7 +27,8 @@ export default function ChallengesScreen() {
     const setTextSession = useReaderStore(state => state.setTextSession);
 
     const handleOpenFriends = () => {
-        router.push('/friends');
+        // Friends page not available in simplified navigation - could show alert
+        alert('Friends feature coming soon!');
     };
 
     const handleStartPress = () => {
@@ -50,7 +51,7 @@ export default function ChallengesScreen() {
             }
         });
 
-        router.push('/reader');
+        navigate('reader');
     };
 
     const renderLeaderboardItem = ({ item }: { item: LeaderboardEntry }) => {

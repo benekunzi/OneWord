@@ -1,7 +1,7 @@
 import { Feather } from '@expo/vector-icons';
-import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Animated,
   FlatList,
   Platform,
   Pressable,
@@ -11,20 +11,14 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Backdrop } from '../src/components/Backdrop';
 import { ORPWord } from '../src/components/ORPWord';
-import { ReanimatedSlider } from '../src/components/ReanimatedSlider';
+import { SimpleSlider } from '../src/components/SimpleSlider';
 import type { WordToken } from '../src/engine/rsvpEngine';
 import { useRsvpPlayer } from '../src/hooks/useRsvpPlayer';
+import { useNavigation } from '../src/navigation/NavigationContext';
 import { useReaderStore } from '../src/store/readerStore';
 import { colors, fonts, radius, spacing } from '../src/theme';
 import QuizModal from './components/QuizModal';
@@ -59,7 +53,6 @@ type ParagraphBlock = {
   words: ParagraphWord[];
 };
 
-// Optimization: Memoized component to prevent re-rendering all paragraphs
 const ScrubParagraph = React.memo<{
   paragraph: ParagraphBlock;
   position: number;
@@ -72,8 +65,6 @@ const ScrubParagraph = React.memo<{
       <Text style={[styles.scrubParagraphText, { fontSize, lineHeight }]}>
         {paragraph.words.map((word) => {
           const distance = word.index - position;
-          // Optimized opacity logic to avoid function call overhead if possible
-          // Using the centralized function for consistency
           const opacity = distance > 0 ? getFutureOpacity(distance) : 1;
 
           return (
@@ -94,39 +85,23 @@ const ScrubParagraph = React.memo<{
   );
 }, (prev, next) => {
   if (prev.fontSize !== next.fontSize || prev.paragraph !== next.paragraph) return false;
-
-  // Custom optimization: Only re-render if position is relevant to this paragraph
-  // The visual state of a word depends on (word.index - position)
-  // Visible changes happen when 0 < distance <= 20
-  // Or when distance == 0 (active word)
-  // So if position is in [startIndex - 20, endIndex], the paragraph *might* change.
-  // If position is far before or far after, the paragraph is static (all transparent or all opaque).
-
   const s = next.paragraph.startIndex;
   const e = next.paragraph.endIndex;
-  // Buffer range: 25 words
   const wasActive = prev.position >= (s - 25) && prev.position <= (e + 5);
   const isActive = next.position >= (s - 25) && next.position <= (e + 5);
-
-  if (!wasActive && !isActive) return true; // Both inactive -> visual state identical
+  if (!wasActive && !isActive) return true;
   if (prev.position === next.position) return true;
-
   return false;
 });
 
 export default function ReaderScreen() {
-  const router = useRouter();
-  const params = useLocalSearchParams();
+  const { goBack } = useNavigation();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const isWeb = Platform.OS === 'web';
   const fontSize = useMemo(() => {
-    if (width >= 960) {
-      return 68;
-    }
-    if (width >= 720) {
-      return 58;
-    }
+    if (width >= 960) return 68;
+    if (width >= 720) return 58;
     return 48;
   }, [width]);
   const sliderWidth = useMemo(() => {
@@ -153,7 +128,6 @@ export default function ReaderScreen() {
   const isChallengeMode = !!challengeData;
   const [quizVisible, setQuizVisible] = useState(false);
 
-  // Monitor for completion in challenge mode
   useEffect(() => {
     if (isChallengeMode && status === 'finished') {
       setQuizVisible(true);
@@ -162,27 +136,16 @@ export default function ReaderScreen() {
 
   const handleQuizComplete = async (accuracy: number) => {
     setQuizVisible(false);
-
     if (!challengeData) return;
-
-    // Submit result
-    // Score is calculated in service or here? Service does it.
     const result = {
       wpm: challengeData.targetWpm,
       accuracy: accuracy,
-      pass: accuracy >= 70 // Simple pass logic for now
+      pass: accuracy >= 70
     };
-
-    // Optimistic UI or wait? Let's just go to results.
     try {
-      router.replace({
-        pathname: '/result' as any,
-        params: {
-          wpm: result.wpm,
-          accuracy: result.accuracy,
-          passed: String(result.pass)
-        }
-      });
+      // Show result (simplified for web - just alert and go back)
+      alert(`Challenge Complete!\nWPM: ${result.wpm}\nAccuracy: ${result.accuracy}%\n${result.pass ? 'PASSED!' : 'Try again!'}`);
+      goBack();
     } catch (e) {
       console.error("Failed to submit", e);
     }
@@ -191,20 +154,17 @@ export default function ReaderScreen() {
   const controlsVisible = status !== 'playing';
   const [isScrubbing, setIsScrubbing] = useState(false);
   const metaVisible = controlsVisible || isScrubbing;
-  const controlsAnim = useSharedValue(controlsVisible ? 1 : 0);
-  const metaAnim = useSharedValue(metaVisible ? 1 : 0);
 
-  // Use FlatList ref instead of ScrollView
+  // Simple animated values for web
+  const controlsAnim = useRef(new Animated.Value(controlsVisible ? 1 : 0)).current;
+  const metaAnim = useRef(new Animated.Value(metaVisible ? 1 : 0)).current;
+
   const flatListRef = useRef<FlatList>(null);
   const [scrubViewportHeight, setScrubViewportHeight] = useState(0);
 
   const scrubBaseTextSize = useMemo(() => {
-    if (width >= 960) {
-      return 22;
-    }
-    if (width >= 720) {
-      return 20;
-    }
+    if (width >= 960) return 22;
+    if (width >= 720) return 20;
     return 18;
   }, [width]);
   const scrubMaxWidth = useMemo(
@@ -213,78 +173,48 @@ export default function ReaderScreen() {
   );
 
   const longestWordLength = useMemo(() => {
-    if (!tokens.length) {
-      return 0;
-    }
-    // Cap at 18 chars to prevent outliers (URLs) from shrinking text too much
+    if (!tokens.length) return 0;
     const MAX_CONSIDERED_LENGTH = 26;
     return tokens.reduce((max: number, token: any) => Math.min(MAX_CONSIDERED_LENGTH, Math.max(max, token.text.length)), 0);
   }, [tokens]);
 
   const scrubWordSize = useMemo(() => {
     const baseSize = Math.max(32, Math.round(fontSize * 0.65));
-    if (!longestWordLength || scrubMaxWidth <= 0) {
-      return baseSize;
-    }
-    const estimatedWidth =
-      longestWordLength * baseSize * WORD_WIDTH_RATIO * WORD_WIDTH_SAFETY;
-    if (estimatedWidth <= scrubMaxWidth) {
-      return baseSize;
-    }
+    if (!longestWordLength || scrubMaxWidth <= 0) return baseSize;
+    const estimatedWidth = longestWordLength * baseSize * WORD_WIDTH_RATIO * WORD_WIDTH_SAFETY;
+    if (estimatedWidth <= scrubMaxWidth) return baseSize;
     const scale = scrubMaxWidth / estimatedWidth;
     return Math.round(baseSize * scale);
   }, [fontSize, longestWordLength, scrubMaxWidth]);
 
   const scrubTextSize = useMemo(() => {
-    if (!longestWordLength || scrubMaxWidth <= 0) {
-      return scrubBaseTextSize;
-    }
+    if (!longestWordLength || scrubMaxWidth <= 0) return scrubBaseTextSize;
     const estimatedWidth = longestWordLength * scrubBaseTextSize * WORD_WIDTH_RATIO;
-    if (estimatedWidth <= scrubMaxWidth) {
-      return scrubBaseTextSize;
-    }
+    if (estimatedWidth <= scrubMaxWidth) return scrubBaseTextSize;
     const scale = scrubMaxWidth / estimatedWidth;
     return Math.max(10, Math.round(scrubBaseTextSize * scale));
   }, [longestWordLength, scrubBaseTextSize, scrubMaxWidth]);
 
-  const scrubLineHeight = useMemo(
-    () => Math.round(scrubTextSize * 1.6),
-    [scrubTextSize]
-  );
-  const paragraphSpacing = useMemo(
-    () => Math.round(scrubTextSize * 0.9),
-    [scrubTextSize]
-  );
+  const scrubLineHeight = useMemo(() => Math.round(scrubTextSize * 1.6), [scrubTextSize]);
+  const paragraphSpacing = useMemo(() => Math.round(scrubTextSize * 0.9), [scrubTextSize]);
 
   const scrubPaddingTop = spacing.lg + insets.top + 52;
   const scrubPaddingBottom = spacing.lg + insets.bottom + 140;
   const totalWords = session?.words.length ?? 0;
   const scrubValue = totalWords > 1 ? position / (totalWords - 1) : 0;
 
-  const readerMaxWidth = useMemo(
-    () => Math.max(0, width - spacing.lg * 4),
-    [width]
-  );
+  const readerMaxWidth = useMemo(() => Math.max(0, width - spacing.lg * 4), [width]);
   const readerFontSize = useMemo(() => {
-    if (isWeb) {
-      return fontSize;
-    }
-    if (!longestWordLength || readerMaxWidth <= 0) {
-      return fontSize;
-    }
-    const estimatedWidth =
-      longestWordLength * fontSize * WORD_WIDTH_RATIO;
-    if (estimatedWidth <= readerMaxWidth) {
-      return fontSize;
-    }
+    if (isWeb) return fontSize;
+    if (!longestWordLength || readerMaxWidth <= 0) return fontSize;
+    const estimatedWidth = longestWordLength * fontSize * WORD_WIDTH_RATIO;
+    if (estimatedWidth <= readerMaxWidth) return fontSize;
     const scale = (readerMaxWidth / estimatedWidth) * 1.2;
     return Math.round(fontSize * scale);
   }, [fontSize, longestWordLength, readerMaxWidth, isWeb]);
 
   const paragraphs = useMemo<ParagraphBlock[]>(() => {
-    if (!tokens.length) {
-      return [];
-    }
+    if (!tokens.length) return [];
     const result: ParagraphBlock[] = [];
     let current: ParagraphWord[] = [];
     let startIndex = 0;
@@ -292,11 +222,7 @@ export default function ReaderScreen() {
       current.push({ token, index });
       const isEnd = token.isParagraphEnd || index === tokens.length - 1;
       if (isEnd) {
-        result.push({
-          startIndex,
-          endIndex: index,
-          words: current,
-        });
+        result.push({ startIndex, endIndex: index, words: current });
         current = [];
         startIndex = index + 1;
       }
@@ -315,28 +241,24 @@ export default function ReaderScreen() {
   }, [paragraphs, tokens.length]);
 
   useEffect(() => {
-    controlsAnim.value = withTiming(controlsVisible ? 1 : 0, {
+    Animated.timing(controlsAnim, {
+      toValue: controlsVisible ? 1 : 0,
       duration: 260,
-      easing: Easing.out(Easing.cubic),
-    });
+      useNativeDriver: true,
+    }).start();
   }, [controlsAnim, controlsVisible]);
 
   useEffect(() => {
-    metaAnim.value = withTiming(metaVisible ? 1 : 0, {
+    Animated.timing(metaAnim, {
+      toValue: metaVisible ? 1 : 0,
       duration: 200,
-      easing: Easing.out(Easing.cubic),
-    });
+      useNativeDriver: true,
+    }).start();
   }, [metaAnim, metaVisible]);
 
   useEffect(() => {
-    if (!isWeb || typeof window === 'undefined') {
-      return;
-    }
-    const handler = (event: {
-      key: string;
-      code?: string;
-      preventDefault?: () => void;
-    }) => {
+    if (!isWeb || typeof window === 'undefined') return;
+    const handler = (event: { key: string; code?: string; preventDefault?: () => void }) => {
       if (event.code === 'Space') {
         event.preventDefault?.();
         toggle();
@@ -354,25 +276,14 @@ export default function ReaderScreen() {
     return () => window.removeEventListener('keydown', handler);
   }, [setWpm, stepBack, stepForward, toggle, wpm]);
 
-  // Sync scroll position when scrubbing
   useEffect(() => {
     if (!isScrubbing || !paragraphs.length) return;
-
     const paragraphIndex = wordToParagraph[position] ?? 0;
-
-    // We can't scroll immediately if the list isn't ready or item layout is unknown
-    // But FlatList's scrollToIndex is generally robust if we don't need pixel-perfect line alignment
-    // Centering the paragraph (viewPosition 0.5) is usually good enough context.
-
-    // Defer slightly to avoid conflict with render cycle or rapid updates
-    // Actually for scrubbing we want immediate feedback.
-
     flatListRef.current?.scrollToIndex({
       index: paragraphIndex,
       animated: true,
       viewPosition: 0.5,
     });
-
   }, [position, isScrubbing, paragraphs.length, wordToParagraph]);
 
   if (!session) {
@@ -380,48 +291,39 @@ export default function ReaderScreen() {
       <View style={styles.emptyContainer}>
         <Backdrop />
         <Text style={styles.emptyTitle}>No session loaded</Text>
-        <Text style={styles.emptyBody}>
-          Paste text in Try to start reading.
-        </Text>
+        <Text style={styles.emptyBody}>Paste text in Try to start reading.</Text>
       </View>
     );
   }
 
   const handleScrub = (value: number) => {
-    if (!totalWords) {
-      return;
-    }
-    const index =
-      totalWords > 1 ? Math.round(value * (totalWords - 1)) : 0;
+    if (!totalWords) return;
+    const index = totalWords > 1 ? Math.round(value * (totalWords - 1)) : 0;
     seek(index);
   };
 
-  const controlsStyle = useAnimatedStyle(() => ({
-    opacity: controlsAnim.value,
-    transform: [{ translateY: 30 * (1 - controlsAnim.value) }],
-  }));
-  const topControlsStyle = useAnimatedStyle(() => ({
-    opacity: controlsAnim.value,
-    transform: [{ translateY: -20 * (1 - controlsAnim.value) }],
-  }));
-  const metaStyle = useAnimatedStyle(() => ({
-    opacity: metaAnim.value,
-    transform: [{ translateY: 12 * (1 - metaAnim.value) }],
-  }));
+  const controlsStyle = {
+    opacity: controlsAnim,
+    transform: [{ translateY: controlsAnim.interpolate({ inputRange: [0, 1], outputRange: [30, 0] }) }],
+  };
+  const topControlsStyle = {
+    opacity: controlsAnim,
+    transform: [{ translateY: controlsAnim.interpolate({ inputRange: [0, 1], outputRange: [-20, 0] }) }],
+  };
+  const metaStyle = {
+    opacity: metaAnim,
+    transform: [{ translateY: metaAnim.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }],
+  };
 
   const [outlineVisible, setOutlineVisible] = useState(false);
 
   const handleJumpToPage = (pageIndex: number) => {
     if (!session?.pageWordCounts || pageIndex < 0) return;
-
     let wordIndex = 0;
     for (let i = 0; i < pageIndex; i++) {
       wordIndex += session.pageWordCounts[i] || 0;
     }
-
-    // Ensure we don't exceed total words
     wordIndex = Math.min(wordIndex, totalWords - 1);
-
     seek(wordIndex);
     setOutlineVisible(false);
   };
@@ -445,7 +347,7 @@ export default function ReaderScreen() {
   };
 
   return (
-    <GestureHandlerRootView style={styles.container}>
+    <View style={styles.container}>
       <Backdrop />
       <Animated.View
         pointerEvents={controlsVisible ? 'auto' : 'none'}
@@ -456,7 +358,7 @@ export default function ReaderScreen() {
         ]}
       >
         <View style={styles.topLeftControls}>
-          <Pressable style={styles.closeButton} onPress={() => router.back()}>
+          <Pressable style={styles.closeButton} onPress={() => goBack()}>
             <Text style={styles.closeButtonText}>Close</Text>
           </Pressable>
 
@@ -472,7 +374,7 @@ export default function ReaderScreen() {
 
         {!isChallengeMode && (
           <View style={styles.speedDock}>
-            <ReanimatedSlider
+            <SimpleSlider
               minimumValue={200}
               maximumValue={800}
               step={10}
@@ -491,88 +393,75 @@ export default function ReaderScreen() {
         )}
       </Animated.View>
 
-      {/* Outline Dropdown */}
-      {
-        outlineVisible && (
-          <Animated.View
-            style={[
-              styles.outlineDropdown,
-              { top: spacing.lg + insets.top + 45 + spacing.sm }
-            ]}
-          >
-            <ScrollView style={styles.outlineScroll} contentContainerStyle={{ paddingVertical: spacing.sm }}>
-              {session?.outline?.map((item: any) => renderOutlineItem(item))}
-            </ScrollView>
-          </Animated.View>
-        )
-      }
+      {outlineVisible && (
+        <View
+          style={[
+            styles.outlineDropdown,
+            { top: spacing.lg + insets.top + 45 + spacing.sm }
+          ]}
+        >
+          <ScrollView style={styles.outlineScroll} contentContainerStyle={{ paddingVertical: spacing.sm }}>
+            {session?.outline?.map((item: any) => renderOutlineItem(item))}
+          </ScrollView>
+        </View>
+      )}
 
       <View style={styles.stage}>
         <ORPWord word={currentWord} fontSize={readerFontSize} showGuide={showOrpGuide} />
       </View>
 
-      {
-        isScrubbing ? (
-          <View
-            pointerEvents="auto"
-            style={[
-              styles.scrubOverlay,
-              { paddingTop: scrubPaddingTop, paddingBottom: scrubPaddingBottom },
-            ]}
-          >
-            <View style={styles.scrubHeader}>
-              <Text style={styles.scrubLabel}>Scrubbing</Text>
-              <ORPWord
-                word={currentWord}
-                fontSize={scrubWordSize}
-                showGuide={showOrpGuide}
-              />
-            </View>
-
-            <FlatList
-              ref={flatListRef}
-              data={paragraphs}
-              keyExtractor={(item) => item.startIndex.toString()}
-              showsVerticalScrollIndicator={false}
-              style={styles.scrubScroll}
-              contentContainerStyle={styles.scrubScrollContent}
-              initialNumToRender={8}
-              maxToRenderPerBatch={10}
-              windowSize={5}
-              renderItem={({ item }) => (
-                <ScrubParagraph
-                  paragraph={item}
-                  position={position}
-                  fontSize={scrubTextSize}
-                  lineHeight={scrubLineHeight}
-                  spacing={paragraphSpacing}
-                />
-              )}
-              onScrollToIndexFailed={(info) => {
-                // Fallback: estimate offset based on average length 
-                // (Note: works best if items are similar height)
-                flatListRef.current?.scrollToOffset({
-                  offset: info.averageItemLength * info.index,
-                  animated: true
-                });
-              }}
-              onLayout={(event) => setScrubViewportHeight(event.nativeEvent.layout.height)}
-            />
+      {isScrubbing ? (
+        <View
+          pointerEvents="auto"
+          style={[
+            styles.scrubOverlay,
+            { paddingTop: scrubPaddingTop, paddingBottom: scrubPaddingBottom },
+          ]}
+        >
+          <View style={styles.scrubHeader}>
+            <Text style={styles.scrubLabel}>Scrubbing</Text>
+            <ORPWord word={currentWord} fontSize={scrubWordSize} showGuide={showOrpGuide} />
           </View>
-        ) : null
-      }
 
-      {
-        status === 'playing' ? (
-          <Pressable
-            style={[styles.tapOverlay, { bottom: spacing.lg + 70 + insets.bottom }]}
-            onPress={toggle}
+          <FlatList
+            ref={flatListRef}
+            data={paragraphs}
+            keyExtractor={(item) => item.startIndex.toString()}
+            showsVerticalScrollIndicator={false}
+            style={styles.scrubScroll}
+            contentContainerStyle={styles.scrubScrollContent}
+            initialNumToRender={8}
+            maxToRenderPerBatch={10}
+            windowSize={5}
+            renderItem={({ item }) => (
+              <ScrubParagraph
+                paragraph={item}
+                position={position}
+                fontSize={scrubTextSize}
+                lineHeight={scrubLineHeight}
+                spacing={paragraphSpacing}
+              />
+            )}
+            onScrollToIndexFailed={(info) => {
+              flatListRef.current?.scrollToOffset({
+                offset: info.averageItemLength * info.index,
+                animated: true
+              });
+            }}
+            onLayout={(event) => setScrubViewportHeight(event.nativeEvent.layout.height)}
           />
-        ) : null
-      }
+        </View>
+      ) : null}
+
+      {status === 'playing' ? (
+        <Pressable
+          style={[styles.tapOverlay, { bottom: spacing.lg + 70 + insets.bottom }]}
+          onPress={toggle}
+        />
+      ) : null}
 
       <View style={[styles.progressDock, { bottom: spacing.lg + insets.bottom }]}>
-        <ReanimatedSlider
+        <SimpleSlider
           minimumValue={0}
           maximumValue={1}
           value={scrubValue}
@@ -647,19 +536,14 @@ export default function ReaderScreen() {
         ) : null}
       </Animated.View>
 
-
-
-      {
-        isChallengeMode && challengeData && (
-          <QuizModal
-            visible={quizVisible}
-            questions={challengeData.questions}
-            onComplete={handleQuizComplete}
-          />
-        )
-      }
-
-    </GestureHandlerRootView >
+      {isChallengeMode && challengeData && (
+        <QuizModal
+          visible={quizVisible}
+          questions={challengeData.questions}
+          onComplete={handleQuizComplete}
+        />
+      )}
+    </View>
   );
 }
 
@@ -678,7 +562,7 @@ const styles = StyleSheet.create({
   tapOverlay: {
     ...StyleSheet.absoluteFillObject,
     zIndex: 10,
-  },
+  } as any,
   progressDock: {
     position: 'absolute',
     left: spacing.lg,
@@ -798,65 +682,25 @@ const styles = StyleSheet.create({
   },
   hintBody: {
     fontFamily: fonts.mono,
-    color: colors.mutedInk,
     fontSize: 12,
+    color: colors.mutedInk,
   },
   emptyContainer: {
     flex: 1,
-    padding: spacing.lg,
-    backgroundColor: colors.background,
     justifyContent: 'center',
     alignItems: 'center',
-    gap: spacing.md,
+    padding: spacing.lg,
+    backgroundColor: colors.background,
   },
   emptyTitle: {
     fontFamily: fonts.display,
-    fontSize: 28,
+    fontSize: 24,
     color: colors.ink,
+    marginBottom: spacing.sm,
   },
   emptyBody: {
-    fontSize: 16,
-    color: colors.mutedInk,
-    textAlign: 'center',
-    maxWidth: 420,
-  },
-  scrubOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(248,243,237,0.96)',
-    paddingHorizontal: spacing.lg,
-    gap: spacing.lg,
-    zIndex: 40,
-  },
-  scrubHeader: {
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  scrubLabel: {
     fontFamily: fonts.mono,
-    fontSize: 12,
-    letterSpacing: 1,
-    textTransform: 'uppercase',
     color: colors.mutedInk,
-  },
-  scrubScroll: {
-    flex: 1,
-  },
-  scrubScrollContent: {
-    paddingBottom: spacing.xl,
-  },
-  scrubParagraph: {
-    alignSelf: 'stretch',
-  },
-  scrubParagraphText: {
-    fontFamily: fonts.display,
-    color: colors.ink,
-  },
-  scrubWord: {
-    fontFamily: fonts.display,
-    color: colors.ink,
-  },
-  scrubWordActive: {
-    color: colors.accent,
   },
   topLeftControls: {
     flexDirection: 'row',
@@ -873,42 +717,64 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   outlineButtonActive: {
-    backgroundColor: colors.surfaceAlt,
     borderColor: colors.accent,
   },
   outlineDropdown: {
     position: 'absolute',
     left: spacing.lg,
-    width: 260,
-    maxHeight: '50%',
+    maxHeight: 300,
+    width: 280,
     backgroundColor: colors.surface,
-    borderRadius: radius.lg,
+    borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.stroke,
     zIndex: 100,
-    ...(Platform.OS === 'web'
-      ? { boxShadow: '0px 4px 12px rgba(0,0,0,0.1)' }
-      : {
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.1,
-        shadowRadius: 12,
-        elevation: 8,
-      }),
-    overflow: 'hidden',
   },
   outlineScroll: {
-    flex: 1,
+    maxHeight: 280,
   },
   outlineItem: {
-    paddingVertical: 12,
-    paddingRight: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.surfaceAlt,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
   },
   outlineItemText: {
     fontFamily: fonts.mono,
-    fontSize: 14,
     color: colors.ink,
+    fontSize: 14,
+  },
+  scrubOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: colors.background,
+    zIndex: 40,
+    paddingHorizontal: spacing.lg,
+  } as any,
+  scrubHeader: {
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginBottom: spacing.lg,
+  },
+  scrubLabel: {
+    fontFamily: fonts.mono,
+    color: colors.mutedInk,
+    fontSize: 12,
+    textTransform: 'uppercase',
+    letterSpacing: 1,
+  },
+  scrubScroll: {
+    flex: 1,
+  },
+  scrubScrollContent: {
+    paddingHorizontal: spacing.sm,
+  },
+  scrubParagraph: {},
+  scrubParagraphText: {
+    color: colors.ink,
+  },
+  scrubWord: {
+    color: colors.ink,
+  },
+  scrubWordActive: {
+    color: colors.accent,
+    fontWeight: 'bold',
   },
 });
